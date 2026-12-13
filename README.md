@@ -11,6 +11,29 @@ The web interface calls itself **BlueChain MRV**.
 > mangrove boundaries are rough rectangles, and the security is demo-grade. See
 > [Limitations](#limitations-and-known-issues) before relying on any number or deploying it.
 
+## Node version (`app/`)
+
+The app has been rebuilt in TypeScript: an Express API and a React website. It needs Node.js 22 and no Python.
+
+```bash
+cd app
+node scripts/start.mjs
+```
+
+Open http://127.0.0.1:8000 and sign in as `company` or `admin`. Passwords are generated in `blockchain/.env`.
+
+- `npm test` checks the API rules, and that predictions, mangrove zones and scores match the Python version.
+- `npm run typecheck` checks the types.
+
+Differences from the Python version:
+
+- If satellite imagery cannot be read, there is no estimate. No simulated NDVI.
+- No private keys are accepted over HTTP; only the admin can retire the server wallet's credits.
+- The unused `/api/verify-and-mint` route is gone.
+- Sign-ins expire after 8 hours. Estimates and sessions are still lost on restart.
+
+Everything below describes the original Python app, which is still in this branch.
+
 ## How it works
 
 1. A company user picks a site on a map and submits its ID, coordinates and area.
