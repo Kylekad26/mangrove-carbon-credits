@@ -58,10 +58,10 @@ You need Python 3 (tested on 3.14) and an internet connection. For approval, ret
 verification you also need [Node.js](https://nodejs.org) (with npm).
 
 ```bash
-git clone https://github.com/Kylekad26/Mangrove-Carbon-Credit-Platform.git
+git clone https://github.com/Kylekad26/mangrove-carbon-credits.git
 ```
 ```bash
-cd Mangrove-Carbon-Credit-Platform
+cd mangrove-carbon-credits
 ```
 ```bash
 python3 start.py
