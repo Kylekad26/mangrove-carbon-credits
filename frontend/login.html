@@ -28,27 +28,7 @@
             <p class="text-xs text-slate-400">Sign in to access your BlueChain MRV portal</p>
         </div>
 
-        <!-- Demo Accounts Info -->
-        <div class="bg-slate-950/80 border border-emerald-900/60 rounded-2xl p-4 text-xs space-y-2 shadow-inner">
-            <div class="text-emerald-300 font-semibold flex items-center gap-2">
-                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
-                </svg>
-                <span>Demo Credentials</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2 text-slate-400 monospace">
-                <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                    <span class="text-emerald-400 block font-sans font-semibold text-[11px]">Developer Portal</span>
-                    User: <strong class="text-slate-200">company</strong><br>
-                    Pass: <strong class="text-slate-200">demo123</strong>
-                </div>
-                <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                    <span class="text-teal-400 block font-sans font-semibold text-[11px]">Govt Regulator</span>
-                    User: <strong class="text-slate-200">admin</strong><br>
-                    Pass: <strong class="text-slate-200">govt2024</strong>
-                </div>
-            </div>
-        </div>
+        <p class="text-xs text-slate-400 text-center">Users: <strong>company</strong> or <strong>admin</strong>. Passwords are set in <code>blockchain/.env</code>.</p>
 
         <!-- Login Form -->
         <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">

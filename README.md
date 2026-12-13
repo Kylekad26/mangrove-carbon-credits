@@ -35,6 +35,8 @@ The web interface calls itself **BlueChain MRV**.
 ## Project structure
 
 ```
+start.py                  One-command install and run
+setup_env.py              Creates blockchain/.env with random secrets
 backend/app.py            API, page serving and chain transactions
 src/live_satellite.py     Sentinel-2 search and NDVI extraction
 src/gmw_validator.py      Mangrove zone check
@@ -50,64 +52,57 @@ contracts_config.json     Deployed addresses, written by deploy.js
 test_api*.py              Old API scripts (out of date)
 ```
 
-## Setup
+## Quick start
 
-You need Python 3 (tested on 3.14) and, for the blockchain features, Node.js with npm.
-An internet connection is needed for satellite data and the map.
+You need Python 3 (tested on 3.14) and an internet connection. For approval, retiring and
+verification you also need [Node.js](https://nodejs.org) (with npm).
 
 ```bash
-python3 -m venv venv
+git clone https://github.com/Kylekad26/Mangrove-Carbon-Credit-Platform.git
 ```
 ```bash
-source venv/bin/activate      # Windows: venv\Scripts\activate
+cd Mangrove-Carbon-Credit-Platform
 ```
 ```bash
-pip install -r requirements.txt
-```
-```bash
-uvicorn backend.app:app --port 8000
+python3 start.py
 ```
 
-Run these from the repository root, then open <http://127.0.0.1:8000/login>.
+`start.py` creates a virtual environment, installs dependencies, creates `blockchain/.env`,
+starts a local chain, deploys the contracts and runs the app. Press Ctrl+C to stop.
+Without Node.js it runs the app with the blockchain features disabled.
 
-| Role | Username | Password | Page |
+Open <http://127.0.0.1:8000/login>.
+
+| Role | Username | Password (in `blockchain/.env`) | Page |
 |---|---|---|---|
-| Company | `company` | `demo123` | `/` |
-| Regulator | `admin` | `govt2024` | `/admin` |
+| Company | `company` | `COMPANY_PASSWORD` | `/` |
+| Regulator | `admin` | `ADMIN_PASSWORD` | `/admin` |
 
-Estimates work without a blockchain. Approval, retiring and verification need deployed contracts.
+`blockchain/.env` is never committed. **Back it up yourself**, for example in a password manager.
+To copy your setup to another computer, copy that file across.
 
 ## Blockchain setup
 
-### Local chain
+### Local chain (manual)
 
-In one terminal:
+`start.py` does this for you. To run it by hand, use one terminal for the chain:
 
 ```bash
 cd blockchain && npm install && npx hardhat node
 ```
 
-In a second terminal, from the repository root:
+and another, from the repository root, to deploy:
 
 ```bash
 (cd blockchain && npx hardhat run scripts/deploy.js --network localhost)
 ```
 
-`deploy.js` saves this deployment under `localhost`, but the backend looks for `local`.
-Copy the entry across:
-
-```bash
-python3 -c "import json;p='blockchain/deployed_contracts.json';d=json.load(open(p));d['local']=d['localhost'];json.dump(d,open(p,'w'),indent=2)"
-```
-
-Then restart the backend. Note that deploying also rewrites `contracts_config.json`.
-
-`npm run deploy:local` deploys to a temporary in-memory chain that disappears when the
-command ends, so it does not work with the backend.
+Then start the backend. Deploying also rewrites `contracts_config.json`.
+`npm run deploy:local` uses a temporary chain and does not work with the backend.
 
 ### Testnets (Sepolia or Polygon Amoy)
 
-Copy `blockchain/.env.example` to `blockchain/.env`, set `PRIVATE_KEY` (a funded test wallet,
+Run `python3 setup_env.py`, then in `blockchain/.env` set `PRIVATE_KEY` (a funded test wallet,
 without `0x`) and the RPC URL, then:
 
 ```bash
@@ -128,9 +123,10 @@ Read from `blockchain/.env`.
 | `NETWORK` | backend | `local` (default), `sepolia` or `amoy` |
 | `RPC_URL` | backend | Local chain RPC, default `http://127.0.0.1:8545` |
 | `SEPOLIA_RPC_URL`, `AMOY_RPC_URL` | both | Testnet RPC endpoints |
-| `PRIVATE_KEY` | both | Contract owner wallet. The backend falls back to Hardhat's public test key |
+| `PRIVATE_KEY` | both | Contract owner wallet. On `local` only, defaults to Hardhat's public test key |
 | `ORACLE_PRIVATE_KEY` | backend | Used if `PRIVATE_KEY` is unset |
-| `MINT_API_KEY` | backend | Key for the legacy mint endpoint. Has an insecure default |
+| `MINT_API_KEY` | backend | Key for the legacy mint endpoint. Disabled if unset |
+| `COMPANY_PASSWORD`, `ADMIN_PASSWORD` | backend | Login passwords. A user without one cannot log in |
 | `ETHERSCAN_API_KEY`, `POLYGONSCAN_API_KEY` | Hardhat | Contract verification |
 | `REPORT_GAS` | Hardhat | `true` enables the gas report |
 
@@ -146,7 +142,7 @@ Interactive docs are at `/docs`. Send the login token as `Authorization: Bearer 
 | `GET /api/estimate/status/{site_id}` | none | Approval status |
 | `GET /api/pending-validations` | admin | List submitted estimates |
 | `POST /api/approve/{site_id}` | admin | Register on-chain and mint credits |
-| `POST /api/retire` | **none** | Burn credits (`amount`, `reason`, optional `user_private_key`) |
+| `POST /api/retire` | login (admin to use the server wallet) | Burn credits (`amount`, `reason`, optional `user_private_key`) |
 | `GET /api/registry/projects` | none | All registered projects |
 | `GET /verify/{project_id}` | none | Verification page |
 | `POST /api/verify-and-mint` | `X-Api-Key` | Deprecated |
@@ -242,14 +238,12 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 
 **Security** (fix before any public deployment)
 
-- `/api/retire` has no authentication and uses the server's wallet by default.
-- It also accepts a private key in the request body.
-- Demo passwords and a default API key are in the source code.
+- `/api/retire` accepts a private key in the request body.
+- Older commits still contain the previous demo passwords and API key; do not reuse them.
 - CORS allows every origin, and sessions never expire.
 
 **Bugs**
 
-- The local deployment key mismatch described under [Local chain](#local-chain).
 - `/api/verify-and-mint` passes a string where the contract expects `bytes32`, so it falls
   back to mock data.
 - `/api/approve` continues if registration fails, and can mint against an existing registration.

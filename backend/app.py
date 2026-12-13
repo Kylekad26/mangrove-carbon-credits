@@ -80,9 +80,12 @@ cfg = NETWORK_CONFIG[ACTIVE_NETWORK]
 CHAIN_ID = cfg["chain_id"]
 RPC_URL = os.getenv(cfg["rpc_env"], cfg["fallback"])
 
-# Fallback to Hardhat Account #0 if no key is provided
-ORACLE_PRIVATE_KEY = os.getenv("PRIVATE_KEY") or os.getenv("ORACLE_PRIVATE_KEY") or "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-MINT_API_KEY = os.getenv("MINT_API_KEY", "bluecarbon_oracle_2025_secure")
+# Secrets come from blockchain/.env (create it with `python setup_env.py`)
+ORACLE_PRIVATE_KEY = os.getenv("PRIVATE_KEY") or os.getenv("ORACLE_PRIVATE_KEY")
+if not ORACLE_PRIVATE_KEY and ACTIVE_NETWORK == "local":
+    # Hardhat's published test account #0; worthless outside a local chain
+    ORACLE_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+MINT_API_KEY = os.getenv("MINT_API_KEY")
 
 # Initialize Web3
 w3 = Web3(Web3.HTTPProvider(RPC_URL))
@@ -98,6 +101,9 @@ try:
         deployed_data_all = json.load(f)
         
     deployed_data = deployed_data_all.get(ACTIVE_NETWORK, {})
+    if ACTIVE_NETWORK == "local":
+        # deploy.js files a `--network localhost` deployment under "localhost"
+        deployed_data = deployed_data_all.get("localhost") or deployed_data
     if not deployed_data:
         print(f"Warning: No deployment found for network '{ACTIVE_NETWORK}'.")
         
@@ -139,9 +145,12 @@ MOCK_REGISTRY = []
 pending_validations = {}
 
 # In-memory Auth & Sessions
+# A user with no password set in the environment cannot log in
 USERS = {
-    "company": {"password": "demo123", "role": "company"},
-    "admin": {"password": "govt2024", "role": "admin"}
+    name: {"password": password, "role": name}
+    for name, password in (("company", os.getenv("COMPANY_PASSWORD")),
+                           ("admin", os.getenv("ADMIN_PASSWORD")))
+    if password
 }
 SESSIONS = {}  # token -> {"username": str, "role": str}
 
@@ -469,7 +478,7 @@ def verify_and_mint(req: VerifyRequest, x_api_key: str = Header(None)):
     [LEGACY] Use /api/estimate and /api/approve instead.
     This endpoint remains for backward compatibility but is no longer used by the frontend UI.
     """
-    if x_api_key != MINT_API_KEY:
+    if not MINT_API_KEY or x_api_key != MINT_API_KEY:
         raise HTTPException(
             status_code=401,
             detail={
@@ -616,7 +625,14 @@ async def verify_page(request: Request, project_id: str):
         return _render_verify(request, error="Project Not Found")
 
 @app.post("/api/retire")
-def retire_credits(req: RetireRequest):
+def retire_credits(req: RetireRequest, authorization: Optional[str] = Header(None)):
+    user = get_current_user(authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="Login required")
+    # Without their own key the caller spends the server wallet's credits
+    if not req.user_private_key and user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required to use the server wallet")
+
     if not registry_contract:
         raise HTTPException(status_code=500, detail="Contract not configured")
         
