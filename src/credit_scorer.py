@@ -12,14 +12,14 @@ def calculate_credit_score(
     carbon_density: float,
     cloud_cover: float,
     gmw_validated: bool,
-    is_ground_truth: bool = True,
+    is_ground_truth: bool = False,
     restoration_fraction: float = 0.5,
     model_confidence: float = 0.8,
     typology_mean: float = 173.34,
 ) -> dict:
     """
     Calculates 0-100 composite credit quality score with explicit data provenance weighting:
-    - Data Provenance      : 0–15 pts (15 for Sundarbans, 3 for Andaman)
+    - Data Provenance      : 0–15 pts (15 for field measurements, 3 for formula-derived data)
     - GMW Location Valid   : 0–20 pts
     - NDVI Health          : 0–20 pts
     - Carbon Density       : 0–15 pts
@@ -31,9 +31,7 @@ def calculate_credit_score(
     scores = {}
 
     # 1. Data Provenance (0–15 points)
-    # NOTE: both regions' targets are formula-derived, not field measurements.
-    # Sundarbans still receives 15 pts through is_ground_truth, despite the name.
-    # Andaman receives 3 pts.
+    # Both current regions use formula-derived targets, so both receive 3 pts.
     scores["data_provenance"] = 15.0 if is_ground_truth else 3.0
 
     # 2. GMW boundary validation (0–20 points)

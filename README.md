@@ -189,7 +189,7 @@ plausible values are used and the response says `"ndvi_source": "MODELLED"` inst
 
 | Component | Points |
 |---|---|
-| Data provenance | 15 (Sundarbans) or 3 (Andaman) |
+| Data provenance (15 only for field measurements; both regions currently get 3) | 3 |
 | Inside a mangrove zone | 20 |
 | NDVI health (full at 0.9) | 20 |
 | Carbon density against the regional mean | 15 |
@@ -236,7 +236,7 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 **Accuracy**
 
 - Neither model is trained on field-measured carbon. The Sundarbans target matches the formula
-  above exactly. The quality score still gives Sundarbans 12 more provenance points than Andaman.
+  above exactly.
 - The mangrove "boundaries" are six rectangles, not the real Global Mangrove Watch dataset.
 - Estimates can use random NDVI when imagery cannot be read, or a caller-supplied `manual_ndvi`.
 
