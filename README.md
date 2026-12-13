@@ -1,90 +1,263 @@
-# 🌿 Blue Carbon MRV — Mangrove Carbon Stock Estimator
+# Mangrove Carbon Credit Platform
 
-A machine-learning pipeline to estimate mangrove carbon stock (tC/ha) from
-Sentinel-2 satellite spectral data. Built for the Smart India Hackathon as a
-prototype blue-carbon Monitoring, Reporting, and Verification (MRV) system.
+A prototype Monitoring, Reporting and Verification (MRV) system for mangrove "blue carbon".
+It estimates a site's carbon stock from Sentinel-2 imagery and location, lets a regulator
+approve the estimate, and issues the result as ERC-20 carbon credits (`BCO2`,
+1 token = 1 tCO2e). Built for Smart India Hackathon PS-25038.
 
-**Study site:** Bhitarkanika National Park, Odisha, India
+The web interface calls itself **BlueChain MRV**.
 
----
+> **Prototype only.** The training targets are formula-derived, not field measurements, the
+> mangrove boundaries are rough rectangles, and the security is demo-grade. See
+> [Limitations](#limitations-and-known-issues) before relying on any number or deploying it.
 
-## Project Structure
+## How it works
+
+1. A company user picks a site on a map and submits its ID, coordinates and area.
+2. The backend checks the coordinates against the region bounds and mangrove zones.
+3. It finds recent Sentinel-2 L2A scenes through the Earth Search STAC API and computes NDVI.
+4. A Random Forest model predicts carbon density (tC/ha) from `[NDVI, latitude, longitude]`.
+5. The estimate is scaled by area, converted to CO2e and given a quality score.
+6. A regulator (admin) approves it. The backend registers the project on-chain, stores a
+   SHA-256 hash of the record and mints the credits.
+7. Credits can be retired (burned), and projects can be looked up at `/verify/{site_id}`.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Backend | Python, FastAPI, web3.py |
+| Machine learning | scikit-learn, NumPy, pandas, joblib |
+| Geospatial | pystac-client, rasterio, pyproj, Shapely |
+| Contracts | Solidity 0.8.20, OpenZeppelin 5, Hardhat |
+| Frontend | Static HTML, Tailwind (CDN), Leaflet |
+
+## Project structure
 
 ```
-bluecarbon/
-├── data/
-│   └── mangrove_carbon_samples.csv   ← 20 Sentinel-2 + carbon samples
-├── models/
-│   └── carbon_model.pkl              ← saved Random Forest model
-├── outputs/
-│   ├── evaluation_report.txt         ← R², RMSE, MAE, feature importance
-│   ├── ndvi_vs_carbon.png            ← scatter plot (explore.py)
-│   ├── feature_importance.png        ← bar chart (train.py)
-│   └── actual_vs_predicted.png       ← test-set predictions (train.py)
-├── explore.py      ← Step 1: data loading, stats, NDVI plot
-├── train.py        ← Step 2: train RF, evaluate, save model + plots
-├── predictor.py    ← Step 3: reusable predict_carbon() + sanity check
-├── requirements.txt
-└── README.md
+backend/app.py            API, page serving and chain transactions
+src/live_satellite.py     Sentinel-2 search and NDVI extraction
+src/gmw_validator.py      Mangrove zone check
+src/credit_scorer.py      Credit quality score
+src/train_model.py        Trains the regional models
+frontend/                 index (company), admin (regulator), login, verify
+blockchain/contracts/     BlueCarbonRegistry.sol, CarbonCreditToken.sol
+blockchain/scripts/       deploy.js, migrate_json.py (one-off, has hardcoded paths)
+blockchain/test/          Hardhat tests (out of date)
+data/                     Training CSVs and mangrove polygons
+model*.pkl                Trained models (model.pkl = model_sundarbans.pkl)
+contracts_config.json     Deployed addresses, written by deploy.js
+test_api*.py              Old API scripts (out of date)
 ```
 
----
+## Setup
 
-## Quick Start
+You need Python 3 (tested on 3.14) and, for the blockchain features, Node.js with npm.
+An internet connection is needed for satellite data and the map.
 
 ```bash
-# 1. Create and activate virtual environment
-python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # macOS / Linux
-
-# 2. Install Python dependencies
+python3 -m venv venv
+```
+```bash
+source venv/bin/activate      # Windows: venv\Scripts\activate
+```
+```bash
 pip install -r requirements.txt
-
-# 3. Install Blockchain dependencies
-cd blockchain && npm install
-
-# 4. Start local Hardhat node (in one terminal)
-npx hardhat node
-
-# 5. Deploy contracts (in a second terminal)
-npx hardhat run scripts/deploy.js --network hardhat
-# Note: This generates blockchain/deployed_contracts.json, which is gitignored and must be regenerated locally.
-
-# 6. Run the FastAPI backend
-cd .. && uvicorn backend.app:app --reload --port 8000
+```
+```bash
+uvicorn backend.app:app --port 8000
 ```
 
-> **Note on backend/app.py Fallback Logic:** The backend contains fallback address logic and mock data responses. This exists so that `app.py` doesn't hard-fail if the smart contract deployment hasn't been run yet (e.g., if `deployed_contracts.json` is missing or the node isn't up).
+Run these from the repository root, then open <http://127.0.0.1:8000/login>.
 
----
+| Role | Username | Password | Page |
+|---|---|---|---|
+| Company | `company` | `demo123` | `/` |
+| Regulator | `admin` | `govt2024` | `/admin` |
 
-## Features Used
+Estimates work without a blockchain. Approval, retiring and verification need deployed contracts.
 
-| Feature   | Sentinel-2 Band | Wavelength   | Role                              |
-|-----------|-----------------|--------------|-----------------------------------|
-| B2_blue   | Band 2          | 490 nm       | Water / aerosol sensitivity       |
-| B3_green  | Band 3          | 560 nm       | Vegetation green peak             |
-| B4_red    | Band 4          | 665 nm       | Chlorophyll absorption            |
-| B8_nir    | Band 8          | 842 nm       | Biomass / canopy structure        |
-| B11_swir  | Band 11         | 1610 nm      | Moisture / soil                   |
-| NDVI      | (B8-B4)/(B8+B4) | —            | Vegetation greenness index        |
+## Blockchain setup
 
----
+### Local chain
 
-## Model Summary
+In one terminal:
 
-- **Algorithm:** Random Forest Regressor (200 trees, sklearn)
-- **Target:** `carbon_stock_tC_ha` — above-ground carbon in tonnes C/ha
-- **Split:** 80% train / 20% test, fixed random seed = 42
-- **Validation:** 5-fold cross-validation
-
-See `outputs/evaluation_report.txt` for the full metrics.
-
----
-
-## Dependencies
-
+```bash
+cd blockchain && npm install && npx hardhat node
 ```
-pandas · numpy · scikit-learn · matplotlib · joblib · pydantic · fastapi · uvicorn · web3 · python-dotenv · pystac-client
+
+In a second terminal, from the repository root:
+
+```bash
+(cd blockchain && npx hardhat run scripts/deploy.js --network localhost)
 ```
+
+`deploy.js` saves this deployment under `localhost`, but the backend looks for `local`.
+Copy the entry across:
+
+```bash
+python3 -c "import json;p='blockchain/deployed_contracts.json';d=json.load(open(p));d['local']=d['localhost'];json.dump(d,open(p,'w'),indent=2)"
+```
+
+Then restart the backend. Note that deploying also rewrites `contracts_config.json`.
+
+`npm run deploy:local` deploys to a temporary in-memory chain that disappears when the
+command ends, so it does not work with the backend.
+
+### Testnets (Sepolia or Polygon Amoy)
+
+Copy `blockchain/.env.example` to `blockchain/.env`, set `PRIVATE_KEY` (a funded test wallet,
+without `0x`) and the RPC URL, then:
+
+```bash
+cd blockchain && npx hardhat run scripts/deploy.js --network sepolia
+```
+
+Start the backend with `NETWORK=sepolia` (or `amoy`).
+
+`contracts_config.json` lists earlier addresses for reference. The backend does not read it:
+it needs `blockchain/deployed_contracts.json` (addresses and ABIs), which is not committed.
+
+### Environment variables
+
+Read from `blockchain/.env`.
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `NETWORK` | backend | `local` (default), `sepolia` or `amoy` |
+| `RPC_URL` | backend | Local chain RPC, default `http://127.0.0.1:8545` |
+| `SEPOLIA_RPC_URL`, `AMOY_RPC_URL` | both | Testnet RPC endpoints |
+| `PRIVATE_KEY` | both | Contract owner wallet. The backend falls back to Hardhat's public test key |
+| `ORACLE_PRIVATE_KEY` | backend | Used if `PRIVATE_KEY` is unset |
+| `MINT_API_KEY` | backend | Key for the legacy mint endpoint. Has an insecure default |
+| `ETHERSCAN_API_KEY`, `POLYGONSCAN_API_KEY` | Hardhat | Contract verification |
+| `REPORT_GAS` | Hardhat | `true` enables the gas report |
+
+## API
+
+Interactive docs are at `/docs`. Send the login token as `Authorization: Bearer <token>`.
+
+| Method and path | Auth | Purpose |
+|---|---|---|
+| `GET /api/health` | none | Service status, network, contract addresses |
+| `POST /api/login` | none | Returns a session token and role |
+| `POST /api/estimate` | optional | Run an estimate and queue it for approval |
+| `GET /api/estimate/status/{site_id}` | none | Approval status |
+| `GET /api/pending-validations` | admin | List submitted estimates |
+| `POST /api/approve/{site_id}` | admin | Register on-chain and mint credits |
+| `POST /api/retire` | **none** | Burn credits (`amount`, `reason`, optional `user_private_key`) |
+| `GET /api/registry/projects` | none | All registered projects |
+| `GET /verify/{project_id}` | none | Verification page |
+| `POST /api/verify-and-mint` | `X-Api-Key` | Deprecated |
+
+Example estimate body:
+
+```json
+{"site_id": "SUND-LIVE-001", "latitude": 21.9497, "longitude": 89.1833,
+ "area_hectares": 100, "region": "sundarbans"}
+```
+
+- `site_id`: 5 to 30 characters, `A-Z`, `0-9` and `-`
+- `area_hectares`: above 0, at most 50,000
+- `region`: `sundarbans` (default) or `andaman`
+- `manual_ndvi` (optional): replaces the satellite NDVI
+
+| Region | Latitude | Longitude |
+|---|---|---|
+| Sundarbans Delta | 21.0 to 23.5 | 87.5 to 90.5 |
+| Andaman & Nicobar | 10.5 to 14.0 | 91.5 to 94.0 |
+
+Pending estimates and login sessions are held in memory and are lost on restart.
+
+## Calculations
+
+**Satellite data.** Up to 5 scenes from the last 180 days with under 15% cloud are tried.
+NDVI = (NIR − Red) / (NIR + Red), from a 3×3 pixel window. If no scene can be read, random
+plausible values are used and the response says `"ndvi_source": "MODELLED"` instead of `"REAL"`.
+
+**Carbon.**
+
+- Total carbon (tC) = predicted density × area
+- Credits (tCO2e) = total carbon × 3.67 (truncated to a whole number when minted)
+- Above-ground biomass is reported as 28% and soil organic carbon as 72% of the total
+
+**Mangrove check.** A point passes if it is within 0.008° (about 800 m) of a polygon in
+`data/gmw_2020.geojson`. A failure sets `fraud_flag` but does not block the estimate.
+
+**Quality score (0 to 100).**
+
+| Component | Points |
+|---|---|
+| Data provenance | 15 (Sundarbans) or 3 (Andaman) |
+| Inside a mangrove zone | 20 |
+| NDVI health (full at 0.9) | 20 |
+| Carbon density against the regional mean | 15 |
+| Restoration potential (currently fixed at half) | 15 |
+| Cloud cover | 10 |
+| Model confidence (fixed per region) | 5 |
+
+Grades: AAA ≥ 88, AA ≥ 78, A ≥ 68, BBB ≥ 58, otherwise BB. The price bands shown with each
+grade are illustrative.
+
+## Smart contracts
+
+- **`CarbonCreditToken`**: ERC-20 `BCO2`. Only the registry can mint. Holders can burn.
+- **`BlueCarbonRegistry`**: anyone can register a site; only the contract owner can verify it
+  and mint. Each site can be verified once. Limits: 50,000 ha per project and
+  5,500 tCO2e per hectare. Retiring requires the holder to approve the registry first.
+
+The backend registers projects with its own wallet, so **credits are minted to that wallet,
+not to the submitting company**.
+
+## Models
+
+Random Forest regressors with 300 trees, features `[NDVI, latitude, longitude]`, 80/20 split
+with seed 42.
+
+| Model | Data | Rows | Target formula | Test R² | MAE (tC/ha) | RMSE (tC/ha) |
+|---|---|---|---|---|---|---|
+| Sundarbans | `sundarbans_training_data_2023.csv` | 76 | `60 + 20×NDVI + 1.2×FCC` | 0.62 | 6.68 | 7.81 |
+| Andaman | `bluechain_andaman_mangrove_lite2.csv` (filtered) | 16 | `125 + 80×NDVI + 15×EVI` | 0.69 | 2.31 | 3.59 |
+
+The scores show how well each model reproduces its formula on a very small test set, not how
+accurately it measures real carbon. `bluechain_india_mangrove_multiregion_lite.csv` is not used.
+
+Retrain (this overwrites the `.pkl` files):
+
+```bash
+python src/train_model.py
+```
+
+The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
+
+## Limitations and known issues
+
+**Accuracy**
+
+- Neither model is trained on field-measured carbon. The Sundarbans target matches the formula
+  above exactly, although the interface and the quality score treat it as ground truth.
+- The mangrove "boundaries" are six rectangles, not the real Global Mangrove Watch dataset.
+- Estimates can use random NDVI when imagery cannot be read, or a caller-supplied `manual_ndvi`.
+
+**Security** (fix before any public deployment)
+
+- `/api/retire` has no authentication and uses the server's wallet by default.
+- It also accepts a private key in the request body.
+- Demo passwords and a default API key are in the source code.
+- CORS allows every origin, and sessions never expire.
+
+**Bugs**
+
+- The local deployment key mismatch described under [Local chain](#local-chain).
+- `/api/verify-and-mint` passes a string where the contract expects `bytes32`, so it falls
+  back to mock data.
+- `/api/approve` continues if registration fails, and can mint against an existing registration.
+- The verification page treats the SHA-256 data hash as an IPFS link, which does not work.
+- The main page shows `Chain: undefined` because `/api/health` returns no `chain_id`.
+- The interface says "Sepolia" whichever network is configured.
+
+**Tests**
+
+- `blockchain/test/` still expects a text IPFS hash where the contract now takes `bytes32`.
+- `test_api.py` and `test_api_mock.py` use coordinates and IDs the API now rejects.
