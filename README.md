@@ -49,7 +49,7 @@ blockchain/test/          Hardhat tests (`npm test`)
 data/                     Training CSVs and mangrove polygons
 model*.pkl                Trained models (model.pkl = model_sundarbans.pkl)
 contracts_config.json     Deployed addresses, written by deploy.js
-test_api*.py              Old API scripts (out of date)
+test_api*.py              API checks
 ```
 
 ## Quick start
@@ -246,11 +246,8 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 
 - `/api/verify-and-mint` passes a string where the contract expects `bytes32`, so it falls
   back to mock data.
-- `/api/approve` continues if registration fails, and can mint against an existing registration.
-- The verification page treats the SHA-256 data hash as an IPFS link, which does not work.
-- The main page shows `Chain: undefined` because `/api/health` returns no `chain_id`.
-- The interface says "Sepolia" whichever network is configured.
 
 **Tests**
 
-- `test_api.py` and `test_api_mock.py` use coordinates and IDs the API now rejects.
+- `python test_api_mock.py` checks estimates offline; `python test_api.py` uses live satellite data.
+- `npm test` in `blockchain/` runs the contract tests.

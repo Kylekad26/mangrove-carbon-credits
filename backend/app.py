@@ -214,6 +214,7 @@ def health_check():
         "status": "healthy",
         "service": "Blue Carbon MRV API",
         "network": ACTIVE_NETWORK,
+        "chain_id": CHAIN_ID,
         "contracts": {
             "registry": REGISTRY_ADDRESS,
             "token": TOKEN_ADDRESS
@@ -433,6 +434,15 @@ def approve_site(site_id: str, authorization: Optional[str] = Header(None)):
         except Exception as reg_err:
             print(f"[APPROVE] Registration notice: {reg_err}")
             register_tx_hash_hex = None
+            # Anyone can register a site ID on-chain, so only reuse a registration
+            # that is ours and matches what the regulator is approving
+            existing = registry_contract.functions.getProject(site_id).call()
+            expected = [oracle_account.address, str(val["lat"]), str(val["lon"]), int(val["area_hectares"])]
+            if list(existing[1:5]) != expected or existing[5]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Site ID is already used on-chain. Submit the estimate again with a new Site ID."
+                )
         
         # Compute SHA-256 dataHash from full estimate record
         record = {
@@ -469,6 +479,8 @@ def approve_site(site_id: str, authorization: Optional[str] = Header(None)):
             "register_tx_hash": register_tx_hash_hex,
             "message": "Credits approved and minted on-chain successfully"
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Approval minting failed: {str(e)}")
 

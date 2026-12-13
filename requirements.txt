@@ -13,3 +13,4 @@ shapely
 rasterio
 pyproj
 jinja2
+httpx2

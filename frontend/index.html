@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BlueChain — Mangrove Carbon MRV & Registry | Sepolia</title>
+    <title>BlueChain — Mangrove Carbon MRV & Registry </title>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -54,7 +54,7 @@
 
 <div class="bg-emerald-950/80 border border-emerald-600/50 text-emerald-300 text-xs text-center py-1.5 px-4 mb-4 rounded-xl shadow-lg backdrop-blur-sm flex items-center justify-center gap-1.5">
   <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-  <span><strong>BlueChain Protocol</strong> running on Ethereum Sepolia public testnet. Real-time satellite ML & on-chain data verification.</span>
+  <span><strong>BlueChain Protocol</strong> running on <span id="network-name">a local test chain</span>. Real-time satellite ML & on-chain data verification.</span>
 </div>
 
 <div class="max-w-7xl mx-auto space-y-6">
@@ -64,7 +64,7 @@
             <h1 class="text-3xl font-extrabold text-emerald-400 tracking-tight">
                 BlueChain MRV & Registry
             </h1>
-            <p class="text-slate-400 mt-1 text-xs sm:text-sm">Multi-Region Mangrove Carbon Credits · Satellite ML · Blockchain (Sepolia)</p>
+            <p class="text-slate-400 mt-1 text-xs sm:text-sm">Multi-Region Mangrove Carbon Credits · Satellite ML · Blockchain</p>
         </div>
         <div class="mt-4 md:mt-0 flex items-center space-x-3">
             <div id="health-status" class="flex items-center space-x-2 text-xs font-medium px-3 py-1.5 rounded-full bg-slate-950 border border-emerald-800/60 shadow-inner">
@@ -329,6 +329,23 @@
 <script>
     const API_BASE = window.location.origin;
 
+    let activeNetwork = 'local';
+    const NETWORKS = {
+        sepolia: { name: 'the Ethereum Sepolia testnet', explorer: 'https://sepolia.etherscan.io/tx/' },
+        amoy: { name: 'the Polygon Amoy testnet', explorer: 'https://amoy.polygonscan.com/tx/' }
+    };
+
+    // Registry entries can be written by anyone on-chain, so never treat them as HTML
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    }
+
+    function txLink(hash) {
+        const full = '0x' + String(hash).replace(/^0x/, '');
+        const net = NETWORKS[activeNetwork];
+        return net ? `<a href="${net.explorer}${full}" target="_blank" class="text-emerald-400 underline">${full}</a>` : full;
+    }
+
     // --- LEAFLET MAP SETUP ---
     let currentRegion = 'sundarbans';
     const map = L.map('map').setView([21.9497, 89.1833], 9);
@@ -476,6 +493,8 @@
         .then(res => res.json())
         .then(data => {
             const el = document.getElementById('health-text');
+            activeNetwork = data.network;
+            if (NETWORKS[activeNetwork]) document.getElementById('network-name').innerText = NETWORKS[activeNetwork].name;
             if (data.status === 'healthy') {
                 el.innerText = `Connected (Chain: ${data.chain_id})`;
             } else {
@@ -686,8 +705,8 @@
             if (data.projects && data.projects.length > 0) {
                 tbody.innerHTML = data.projects.reverse().map(p => `
                     <tr class="hover:bg-slate-800/50 transition-colors">
-                        <td class="px-4 py-3 font-medium text-slate-200">${p.site_id}</td>
-                        <td class="px-4 py-3 text-slate-400" title="${p.owner}">${p.owner.substring(0,6)}...${p.owner.substring(38)}</td>
+                        <td class="px-4 py-3 font-medium text-slate-200">${escapeHtml(p.site_id)}</td>
+                        <td class="px-4 py-3 text-slate-400" title="${escapeHtml(p.owner)}">${escapeHtml(p.owner.substring(0,6))}...${escapeHtml(p.owner.substring(38))}</td>
                         <td class="px-4 py-3">${p.area_hectares}</td>
                         <td class="px-4 py-3">${p.carbon_tons}</td>
                         <td class="px-4 py-3 font-bold text-emerald-400">${Number(p.credits_minted).toLocaleString()}</td>
@@ -728,10 +747,10 @@
                 document.getElementById('status-icon').innerHTML = `<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
                 document.getElementById('approval-title').innerText = 'Approved — Credits Minted';
                 document.getElementById('approval-title').className = 'font-bold text-emerald-400 text-base';
-                document.getElementById('approval-desc').innerText = `Your project has been officially verified by the Ministry Regulator and $BCO2 credits are issued on Sepolia.`;
+                document.getElementById('approval-desc').innerText = `Your project has been officially verified by the Ministry Regulator and $BCO2 credits are issued on-chain.`;
                 
                 document.getElementById('status-site-id').innerText = data.site_id;
-                document.getElementById('status-tx-hash').innerHTML = `<a href="https://sepolia.etherscan.io/tx/${data.tx_hash}" target="_blank" class="text-emerald-400 underline">${data.tx_hash}</a>`;
+                document.getElementById('status-tx-hash').innerHTML = txLink(data.tx_hash);
                 document.getElementById('approval-details').classList.remove('hidden');
 
                 loadRegistry();

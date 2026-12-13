@@ -1,26 +1,27 @@
-import sys
-import os
-
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-
+"""Smoke test of /api/estimate against live satellite data. Run: python test_api.py"""
 from fastapi.testclient import TestClient
+
 from backend.app import app
-import json
 
-client = TestClient(app)
+SITES = {"sundarbans": (21.9497, 89.1833), "andaman": (11.9966, 92.7402)}
 
-print("--- Testing Delta ---")
-res1 = client.post("/api/estimate", json={"site_id": "T1", "latitude": 20.7, "longitude": 86.8, "area_hectares": 100, "typology_class": "Delta"}).json()
-print("Density tC/ha:", res1["carbon_density_tC_ha"])
-print("Total tC:", res1["total_carbon_stock_tC"])
-print("Provenance:", json.dumps(res1.get("data_provenance", {})))
 
-print("\n--- Testing OpenCoast ---")
-res2 = client.post("/api/estimate", json={"site_id": "T2", "latitude": 20.7, "longitude": 86.8, "area_hectares": 100, "typology_class": "OpenCoast"}).json()
-print("Density tC/ha:", res2["carbon_density_tC_ha"])
-print("Total tC:", res2["total_carbon_stock_tC"])
+def main():
+    client = TestClient(app)
+    for region, (lat, lon) in SITES.items():
+        def estimate(area):
+            response = client.post("/api/estimate", json={
+                "site_id": f"TEST-{region.upper()}", "latitude": lat, "longitude": lon,
+                "area_hectares": area, "region": region, "manual_ndvi": 0.6,
+            })
+            assert response.status_code == 200, response.text
+            return response.json()
 
-print("\n--- Testing Area 200 (Delta) ---")
-res3 = client.post("/api/estimate", json={"site_id": "T3", "latitude": 20.7, "longitude": 86.8, "area_hectares": 200, "typology_class": "Delta"}).json()
-print("Density tC/ha:", res3["carbon_density_tC_ha"])
-print("Total tC:", res3["total_carbon_stock_tC"])
+        small, large = estimate(100), estimate(200)
+        assert small["carbon_density_tC_ha"] > 0
+        assert abs(large["total_carbon_stock_tC"] - 2 * small["total_carbon_stock_tC"]) < 1e-6
+        print(f"OK {region}: {small['carbon_density_tC_ha']:.2f} tC/ha")
+
+
+if __name__ == "__main__":
+    main()

@@ -68,10 +68,8 @@
                     <p class="font-medium text-blue-400">{% if raw_data[7] %}{{ (raw_data[7] / 10**18)|int }}{% else %}0{% endif %}</p>
                 </div>
                 <div class="bg-slate-900/50 p-3 rounded">
-                    <p class="text-slate-500 text-xs uppercase tracking-wider mb-1">IPFS Proof Hash</p>
-                    <p class="font-medium text-sm monospace truncate" title="{{ raw_data[8] }}">
-                        <a href="https://gateway.pinata.cloud/ipfs/{{ raw_data[8] }}" target="_blank" class="text-blue-400 underline">{{ raw_data[8] }}</a>
-                    </p>
+                    <p class="text-slate-500 text-xs uppercase tracking-wider mb-1">Data Hash (SHA-256)</p>
+                    <p class="font-medium text-sm monospace truncate" title="0x{{ raw_data[8].hex() }}">0x{{ raw_data[8].hex() }}</p>
                 </div>
                 <div class="bg-slate-900/50 p-3 rounded">
                     <p class="text-slate-500 text-xs uppercase tracking-wider mb-1">Registration Timestamp</p>

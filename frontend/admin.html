@@ -60,7 +60,7 @@
             </div>
             <div class="bg-slate-900/90 border border-emerald-500/20 rounded-2xl p-5 shadow-xl backdrop-blur-md">
                 <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Target Network</span>
-                <div class="text-xl font-extrabold text-teal-300 mt-1">Ethereum Sepolia</div>
+                <div class="text-xl font-extrabold text-teal-300 mt-1" id="network-name">Local test chain</div>
                 <p class="text-xs text-slate-400 mt-1">Smart Contract Oracle Verification</p>
             </div>
             <div class="bg-slate-900/90 border border-emerald-500/20 rounded-2xl p-5 shadow-xl backdrop-blur-md">
@@ -182,7 +182,7 @@
                     throw new Error(data.detail || 'Approval failed');
                 }
 
-                alert(`Site ${siteId} Approved!\n\nCredits minted on Sepolia.\nTX Hash: ${data.tx_hash}`);
+                alert(`Site ${siteId} Approved!\n\nCredits minted on-chain.\nTX Hash: ${data.tx_hash}`);
                 loadPendingValidations();
             } catch (err) {
                 alert(`Approval Error: ${err.message}`);
@@ -190,6 +190,11 @@
                 btn.innerHTML = `Approve & Issue Credits`;
             }
         }
+
+        fetch('/api/health').then(r => r.json()).then(d => {
+            const names = { sepolia: 'Ethereum Sepolia', amoy: 'Polygon Amoy' };
+            if (names[d.network]) document.getElementById('network-name').innerText = names[d.network];
+        });
 
         // Initial Load
         loadPendingValidations();
