@@ -45,7 +45,7 @@ src/train_model.py        Trains the regional models
 frontend/                 index (company), admin (regulator), login, verify
 blockchain/contracts/     BlueCarbonRegistry.sol, CarbonCreditToken.sol
 blockchain/scripts/       deploy.js, migrate_json.py (one-off, has hardcoded paths)
-blockchain/test/          Hardhat tests (out of date)
+blockchain/test/          Hardhat tests (`npm test`)
 data/                     Training CSVs and mangrove polygons
 model*.pkl                Trained models (model.pkl = model_sundarbans.pkl)
 contracts_config.json     Deployed addresses, written by deploy.js
@@ -253,5 +253,4 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 
 **Tests**
 
-- `blockchain/test/` still expects a text IPFS hash where the contract now takes `bytes32`.
 - `test_api.py` and `test_api_mock.py` use coordinates and IDs the API now rejects.

@@ -48,7 +48,7 @@ const SITE = {
   lon:         "86.8880",
   area:        100n,                 // 100 hectares
   carbonTons:  500n,                 // 500 tCO2e
-  ipfs:        "ipfs://QmBlueCarbonProofHash001",
+  dataHash:    ethers.id("BlueCarbon estimate record 001"),
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
 
       // OZ v5 Ownable uses a custom error
       await expect(
-        registry.connect(other).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs)
+        registry.connect(other).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash)
       ).to.be.revertedWithCustomError(registry, "OwnableUnauthorizedAccount");
     });
 
@@ -115,10 +115,10 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       await registry.connect(ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
 
       await expect(
-        registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs)
+        registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash)
       )
         .to.emit(registry, "ProjectVerified")
-        .withArgs(SITE.id, SITE.carbonTons, SITE.ipfs);
+        .withArgs(SITE.id, SITE.carbonTons, SITE.dataHash);
     });
   });
 
@@ -130,7 +130,7 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       const { token, registry, ngo, owner } = await deployFixture();
 
       await registry.connect(ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
-      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
 
       const expected = ethers.parseEther(SITE.carbonTons.toString());   // 500 * 1e18
       const balance  = await token.balanceOf(ngo.address);
@@ -145,7 +145,7 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       const expectedAmount = ethers.parseEther(SITE.carbonTons.toString());
 
       await expect(
-        registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs)
+        registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash)
       )
         .to.emit(registry, "CreditsIssued")
         .withArgs(SITE.id, ngo.address, expectedAmount);
@@ -155,13 +155,13 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       const { registry, ngo, owner } = await deployFixture();
 
       await registry.connect(ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
-      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
 
       const p = await registry.getProject(SITE.id);
       expect(p.creditsMinted).to.equal(ethers.parseEther(SITE.carbonTons.toString()));
       expect(p.isVerified).to.equal(true);
       expect(p.carbonTons).to.equal(SITE.carbonTons);
-      expect(p.ipfsProofHash).to.equal(SITE.ipfs);
+      expect(p.dataHash).to.equal(SITE.dataHash);
     });
   });
 
@@ -175,7 +175,7 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
     async function mintedFixture() {
       const f = await deployFixture();
       await f.registry.connect(f.ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
-      await f.registry.connect(f.owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+      await f.registry.connect(f.owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
       return f;
     }
 
@@ -222,11 +222,11 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       const { registry, ngo, owner } = await deployFixture();
 
       await registry.connect(ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
-      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
 
       // Second attempt must revert
       await expect(
-        registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs)
+        registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash)
       ).to.be.revertedWith("BlueCarbonRegistry: project already verified");
     });
 
@@ -234,12 +234,12 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       const { token, registry, ngo, owner } = await deployFixture();
 
       await registry.connect(ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
-      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
 
       const supplyAfterFirst = await token.totalSupply();
 
       try {
-        await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+        await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
       } catch {}
 
       expect(await token.totalSupply()).to.equal(supplyAfterFirst);
@@ -286,7 +286,7 @@ describe("BlueCarbonRegistry — Full Test Suite", function () {
       const { registry, ngo, owner } = await deployFixture();
 
       await registry.connect(ngo).registerProject(SITE.id, SITE.lat, SITE.lon, SITE.area);
-      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.ipfs);
+      await registry.connect(owner).verifyAndIssueCredits(SITE.id, SITE.carbonTons, SITE.dataHash);
 
       // No approval → ERC-20 burnFrom will revert with OZ v5 custom error
       await expect(

@@ -1,6 +1,7 @@
 """One-command start: installs dependencies, creates .env, runs the chain (if Node is installed) and the app."""
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -29,6 +30,17 @@ def env_value(name):
     return os.getenv(name, "")
 
 
+def stop(node):
+    """Stop the chain, including the child process that npx starts."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(node.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(node.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+
 def start_local_chain():
     npm, npx = shutil.which("npm"), shutil.which("npx")
     if not (npm and npx):
@@ -37,7 +49,8 @@ def start_local_chain():
     run(npm, "install", cwd=CHAIN)
     node = None
     if not port_open(8545):
-        node = subprocess.Popen([npx, "hardhat", "node"], cwd=CHAIN, stdout=subprocess.DEVNULL)
+        node = subprocess.Popen([npx, "hardhat", "node"], cwd=CHAIN, stdout=subprocess.DEVNULL,
+                                start_new_session=True)
         for _ in range(120):
             if port_open(8545):
                 break
@@ -45,18 +58,20 @@ def start_local_chain():
                 sys.exit("The local chain stopped. Run 'npx hardhat node' in blockchain/ to see why.")
             time.sleep(0.5)
         else:
-            node.terminate()
+            stop(node)
             sys.exit("The local chain did not start within 60 seconds.")
     try:
         run(npx, "hardhat", "run", "scripts/deploy.js", "--network", "localhost", cwd=CHAIN)
     except BaseException:
         if node:
-            node.terminate()
+            stop(node)
         raise
     return node
 
 
 def main():
+    # Stop the chain on a plain `kill` too, not only on Ctrl+C
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if not PYTHON.exists():
         run(sys.executable, "-m", "venv", VENV)
     run(PYTHON, "-m", "pip", "install", "-q", "-r", ROOT / "requirements.txt")
@@ -70,7 +85,7 @@ def main():
         pass
     finally:
         if node:
-            node.terminate()
+            stop(node)
 
 
 if __name__ == "__main__":
