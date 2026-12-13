@@ -6,8 +6,9 @@ import { creditScore } from '../server/score.ts';
 import { findZone } from '../server/zones.ts';
 import fixtures from './fixtures.json';
 
-// fixtures.json holds results from the Python app; see scripts/export_models.py.
-describe('matches the Python implementation', () => {
+// fixtures.json holds reference results: predictions from scikit-learn (see training/),
+// zones and scores recorded from the earlier Python app.
+describe('matches the reference results', () => {
   it('predicts the same carbon density', () => {
     for (const { region, x, y } of fixtures.predictions) {
       expect(predictDensity(region as 'sundarbans', x[0], x[1], x[2])).toBeCloseTo(y, 4);
