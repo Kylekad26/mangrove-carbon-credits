@@ -1,9 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.ts';
-import { predictDensity } from '../server/model.ts';
-import { creditScore } from '../server/score.ts';
-import { findZone } from '../server/zones.ts';
+import { creditScore, findZone, predictDensity } from '../server/analysis.ts';
 import fixtures from './fixtures.json';
 
 // fixtures.json holds reference results: predictions from scikit-learn (see training/),

@@ -3,10 +3,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { z } from 'zod';
 import { REGIONS, type Estimate } from '../shared/types.ts';
 import { SiteTaken, type Chain } from './chain.ts';
-import { predictDensity } from './model.ts';
+import { creditScore, findZone, predictDensity, zoneData } from './analysis.ts';
 import { NoImagery, type Satellite } from './satellite.ts';
-import { creditScore } from './score.ts';
-import { findZone, zoneData } from './zones.ts';
 
 export type Role = 'company' | 'admin';
 export interface Deps {
