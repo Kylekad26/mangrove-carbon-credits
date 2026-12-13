@@ -14,11 +14,12 @@ The web interface calls itself **BlueChain MRV**.
 ## How it works
 
 1. A company user picks a site on a map and submits its ID, coordinates and area.
-2. The backend checks the coordinates against the region bounds and mangrove zones.
+2. The backend rejects coordinates outside the region bounds or mangrove zones.
 3. It finds recent Sentinel-2 L2A scenes through the Earth Search STAC API and computes NDVI.
+   Points with NDVI below 0.2 (water or bare ground) are rejected.
 4. A Random Forest model predicts carbon density (tC/ha) from `[NDVI, latitude, longitude]`.
 5. The estimate is scaled by area, converted to CO2e and given a quality score.
-6. A regulator (admin) approves it. The backend registers the project on-chain, stores a
+6. A regulator (admin) approves it. Only estimates with satellite-measured NDVI can be approved. The backend registers the project on-chain, stores a
    SHA-256 hash of the record and mints the credits.
 7. Credits can be retired (burned), and projects can be looked up at `/verify/{site_id}`.
 
@@ -157,7 +158,7 @@ Example estimate body:
 - `site_id`: 5 to 30 characters, `A-Z`, `0-9` and `-`
 - `area_hectares`: above 0, at most 50,000
 - `region`: `sundarbans` (default) or `andaman`
-- `manual_ndvi` (optional): replaces the satellite NDVI
+- `manual_ndvi` (optional, -1 to 1): replaces the satellite NDVI, for previews only
 
 | Region | Latitude | Longitude |
 |---|---|---|
@@ -171,6 +172,7 @@ Pending estimates and login sessions are held in memory and are lost on restart.
 **Satellite data.** Up to 5 scenes from the last 180 days with under 15% cloud are tried.
 NDVI = (NIR − Red) / (NIR + Red), from a 3×3 pixel window. If no scene can be read, random
 plausible values are used and the response says `"ndvi_source": "MODELLED"` instead of `"REAL"`.
+A typed-in `manual_ndvi` is labelled `"MANUAL"`. Neither can be approved for credits.
 
 **Carbon.**
 
@@ -179,7 +181,7 @@ plausible values are used and the response says `"ndvi_source": "MODELLED"` inst
 - Above-ground biomass is reported as 28% and soil organic carbon as 72% of the total
 
 **Mangrove check.** A point passes if it is within 0.008° (about 800 m) of a polygon in
-`data/gmw_2020.geojson`. A failure sets `fraud_flag` but does not block the estimate.
+`data/gmw_2020.geojson`. A point that fails is rejected.
 
 **Quality score (0 to 100).**
 
@@ -234,7 +236,8 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 - Neither model is trained on field-measured carbon. The Sundarbans target matches the formula
   above exactly.
 - The mangrove "boundaries" are six rectangles, not the real Global Mangrove Watch dataset.
-- Estimates can use random NDVI when imagery cannot be read, or a caller-supplied `manual_ndvi`.
+- Only the site's centre point is checked for mangrove zone and NDVI, not its whole area.
+- Preview estimates can use random NDVI (imagery unreadable) or a typed `manual_ndvi`.
 
 **Security** (fix before any public deployment)
 
@@ -249,5 +252,6 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 
 **Tests**
 
+- `python test_guards.py` checks the rejection and approval rules offline.
 - `python test_api_mock.py` checks estimates offline; `python test_api.py` uses live satellite data.
 - `npm test` in `blockchain/` runs the contract tests.

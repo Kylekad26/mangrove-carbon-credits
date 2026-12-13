@@ -575,6 +575,10 @@
                         ndviBadge.innerText = "REAL";
                         ndviBadge.className = "px-1 py-0.5 bg-emerald-900/50 text-emerald-300 text-[10px] rounded border border-emerald-800";
                         ndviBadge.title = "Extracted from real Sentinel-2 S3 COG pixels";
+                    } else if (ndviSource === "MANUAL") {
+                        ndviBadge.innerText = "MANUAL";
+                        ndviBadge.className = "px-1 py-0.5 bg-amber-900/50 text-amber-300 text-[10px] rounded border border-amber-700";
+                        ndviBadge.title = "NDVI typed in by the submitter";
                     } else {
                         ndviBadge.innerText = "MODELLED";
                         ndviBadge.className = "px-1 py-0.5 bg-slate-700 text-slate-300 text-[10px] rounded border border-slate-600";
@@ -596,6 +600,10 @@
                 document.getElementById('status-icon').innerHTML = `<svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
                 document.getElementById('approval-desc').innerText = `Site ${data.site_id} successfully submitted. Awaiting Ministry Regulator review on the government portal.`;
                 document.getElementById('approval-details').classList.add('hidden');
+                if (ndviSource !== "REAL") {
+                    document.getElementById('approval-title').innerText = "Preview Only";
+                    document.getElementById('approval-desc').innerText = "This estimate did not use a satellite measurement, so it cannot be approved for credits.";
+                }
 
                 // GMW Validation Badge
                 const gmwBadge = document.getElementById('gmw-badge');

@@ -174,7 +174,7 @@ class EstimateRequest(BaseModel):
     latitude: float = Field(..., ge=-90, le=90)
     longitude: float = Field(..., ge=-180, le=180)
     area_hectares: float = Field(..., gt=0, le=50000, description="Max 50,000 ha per project")
-    manual_ndvi: Optional[float] = None
+    manual_ndvi: Optional[float] = Field(None, ge=-1, le=1)
     region: Optional[str] = "sundarbans"
 
 class LoginRequest(BaseModel):
@@ -241,6 +241,18 @@ def get_current_user(authorization: Optional[str] = Header(None)):
     token = authorization.replace("Bearer ", "").strip()
     return SESSIONS.get(token)
 
+# Water and bare ground sit below this NDVI; vegetation sits above it
+MIN_NDVI = 0.2
+
+def _require_satellite_ndvi(val):
+    """Credits may only be issued for NDVI measured from satellite imagery."""
+    if val.get("ndvi_source") != "REAL":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot issue credits: this estimate used {val.get('ndvi_source', 'unknown')} NDVI, "
+                   "not a satellite measurement."
+        )
+
 @app.post("/api/estimate")
 def estimate_carbon(req: EstimateRequest, authorization: Optional[str] = Header(None)):
     # ── Bounding box check by region ─────────────────────────────────────────
@@ -267,6 +279,14 @@ def estimate_carbon(req: EstimateRequest, authorization: Optional[str] = Header(
     # ── GMW spatial validation ──────────────────────────────────────────────
     validator = get_validator()
     gmw_result = validator.validate(req.latitude, req.longitude)
+    if not gmw_result["gmw_validated"]:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "OUTSIDE_MANGROVE_ZONE",
+                "message": "Coordinates fall outside the recorded mangrove zones."
+            }
+        )
 
     # ── Fetch live Sentinel-2 scene (gets real scene_id, cloud cover, NDVI) ─
     stac_res = fetch_live_sentinel2_bands(req.latitude, req.longitude)
@@ -288,6 +308,15 @@ def estimate_carbon(req: EstimateRequest, authorization: Optional[str] = Header(
     # ── Determine NDVI to use ───────────────────────────────────────────────
     bands = stac_res["bands"]
     ndvi_val = req.manual_ndvi if req.manual_ndvi is not None else float(bands.get("NDVI", 0.65))
+    ndvi_source = "MANUAL" if req.manual_ndvi is not None else stac_res.get("ndvi_source", "MODELLED")
+    if ndvi_val < MIN_NDVI:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "NO_VEGETATION",
+                "message": f"NDVI {ndvi_val:.2f} is below {MIN_NDVI}: this point looks like water or bare ground."
+            }
+        )
 
     # ── Run regional RandomForest model: [NDVI, lat, lon] → tC/ha ───────────
     try:
@@ -335,6 +364,7 @@ def estimate_carbon(req: EstimateRequest, authorization: Optional[str] = Header(
         "gmw_validated": gmw_result["gmw_validated"],
         "fraud_flag":    gmw_result["fraud_flag"],
         "gmw_zone":      gmw_result["gmw_zone"],
+        "ndvi_source":   ndvi_source,
         "lat":           req.latitude,
         "lon":           req.longitude,
         "area_hectares": req.area_hectares,
@@ -350,12 +380,12 @@ def estimate_carbon(req: EstimateRequest, authorization: Optional[str] = Header(
     return {
         "site_id":                 req.site_id,
         "NDVI":                    ndvi_val,
-        "ndvi_source":             stac_res.get("ndvi_source", "MODELLED"),
+        "ndvi_source":             ndvi_source,
         "satellite_meta": {
             "scene_id":            stac_res["metadata"].get("scene_id", "N/A"),
             "cloud_cover_percent": cloud_cover,
             "NDVI":                ndvi_val,
-            "ndvi_source":         stac_res.get("ndvi_source", "MODELLED")
+            "ndvi_source":         ndvi_source
         },
         "carbon_density_tC_ha":    tC_ha,
         "agb_density_tC_ha":       agb_density,
@@ -411,6 +441,7 @@ def approve_site(site_id: str, authorization: Optional[str] = Header(None)):
     val = pending_validations.get(site_id)
     if not val:
         raise HTTPException(status_code=404, detail="Site ID not found in pending validations")
+    _require_satellite_ndvi(val)
     
     if not registry_contract:
         raise HTTPException(status_code=500, detail="Contract not configured")
@@ -520,6 +551,7 @@ def verify_and_mint(req: VerifyRequest, x_api_key: str = Header(None)):
             }
         )
 
+    _require_satellite_ndvi(pending_validations[req.site_id])
     carbon_tons = int(pending_validations[req.site_id]["carbon_tons"])
 
     oracle_account = w3.eth.account.from_key(ORACLE_PRIVATE_KEY)
