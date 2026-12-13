@@ -106,7 +106,7 @@
             <div id="presets-container" class="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <!-- Dynamically populated by JS -->
             </div>
-            <p id="map-region-note" class="text-xs text-slate-400 italic">Model trained on Sundarbans ground-truth plots (2023). Click anywhere to set coordinates.</p>
+            <p id="map-region-note" class="text-xs text-slate-400 italic">Model trained on formula-derived Sundarbans data (2023). Click anywhere to set coordinates.</p>
         </div>
 
         <!-- ML & Minting Panel -->
@@ -162,7 +162,7 @@
                         <span>Proof-of-Concept Model Notice — Andaman & Nicobar</span>
                     </div>
                     <p class="leading-relaxed">
-                        Andaman model uses satellite-index allometric estimation (125 + 80×NDVI + 15×EVI), not field-measured ground truth. Treat as a proof-of-concept extension pending real field validation.
+                        Andaman model uses satellite-index allometric estimation (125 + 80×NDVI + 15×EVI), not field measurements. Treat as a proof-of-concept extension pending real field validation.
                     </p>
                 </div>
 
@@ -262,7 +262,7 @@
 
             <!-- Model Info Note -->
             <div id="model-info-note" class="hidden mt-4 bg-slate-900/50 border border-slate-700 rounded p-3 text-xs text-slate-400">
-                <span class="text-emerald-400 font-semibold">🌱 Model:</span> RandomForestRegressor · Features: NDVI, lat, lon · 76 Sundarbans ground-truth plots (2023) · AGB 28% / SOC 72% split · 1 tC = 3.67 tCO2e
+                <span class="text-emerald-400 font-semibold">🌱 Model:</span> RandomForestRegressor · Features: NDVI, lat, lon · 76 Sundarbans points with formula-derived carbon values (2023) · AGB 28% / SOC 72% split · 1 tC = 3.67 tCO2e
             </div>
 
             <hr class="border-slate-700">
@@ -353,7 +353,7 @@
             bounds: [[21.2, 87.8], [22.9, 89.9]],
             sitePrefix: "SUND-LIVE",
             defaultSiteId: "SUND-LIVE-001",
-            note: "Model trained on 76 Sundarbans field plots (2023). All pointers fall strictly inside GMW 2020 Mangrove Zones.",
+            note: "Model trained on 76 Sundarbans points with formula-derived carbon values (2023). All pointers fall strictly inside GMW 2020 Mangrove Zones.",
             presets: [
                 { name: "Core Zone", prefix: "SUND-CORE", lat: 21.9497, lng: 89.1833 },
                 { name: "West Delta", prefix: "SUND-WEST", lat: 21.8000, lng: 88.6000 },
@@ -653,7 +653,7 @@
             carbon_density_score: 15, restoration_potential: 15, scene_quality: 10, model_confidence: 5
         };
         const labelMap = {
-            data_provenance: 'Data Provenance (Ground-Truth)',
+            data_provenance: 'Data Provenance',
             location_verified: 'GMW Location Verified',
             ndvi_health: 'NDVI Vegetation Health',
             carbon_density_score: 'Carbon Density Score',

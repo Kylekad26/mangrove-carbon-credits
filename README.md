@@ -236,7 +236,7 @@ The saved models need `scikit-learn==1.9.0`. Only load `.pkl` files you trust.
 **Accuracy**
 
 - Neither model is trained on field-measured carbon. The Sundarbans target matches the formula
-  above exactly, although the interface and the quality score treat it as ground truth.
+  above exactly. The quality score still gives Sundarbans 12 more provenance points than Andaman.
 - The mangrove "boundaries" are six rectangles, not the real Global Mangrove Watch dataset.
 - Estimates can use random NDVI when imagery cannot be read, or a caller-supplied `manual_ndvi`.
 

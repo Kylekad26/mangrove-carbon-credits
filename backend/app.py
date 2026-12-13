@@ -365,7 +365,7 @@ def estimate_carbon(req: EstimateRequest, authorization: Optional[str] = Header(
             "model":    "RandomForestRegressor",
             "region":   region_name,
             "features": ["NDVI", "lat", "lon"],
-            "dataset":  "Andaman Mangrove RS Dataset (2023)" if "Andaman" in region_name else "Sundarbans Ground-Truth (76 plots, 2023)",
+            "dataset":  "Andaman Mangrove RS Dataset (2023)" if "Andaman" in region_name else "Sundarbans formula-derived data (76 points, 2023)",
             "agb_fraction": 0.28,
             "soc_fraction": 0.72,
             "co2e_factor":  3.67
