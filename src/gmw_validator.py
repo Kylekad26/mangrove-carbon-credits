@@ -35,8 +35,8 @@ class GMWValidator:
 
         for feature in self.features:
             # 0.008 degree buffer (~800 m) for coastal edge tolerance
-            if (feature["shape"].contains(point) or
-                    feature["shape"].distance(point) < 0.008):
+            # distance is 0 for contained points, so this covers containment too
+            if feature["shape"].distance(point) < 0.008:
                 matched_zone = feature["name"]
                 break
 

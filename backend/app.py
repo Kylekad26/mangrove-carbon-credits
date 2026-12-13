@@ -1,26 +1,25 @@
 import os
+import sys
 import json
+import time
 import hashlib
 import uuid
-from typing import Optional, List
-from pydantic import BaseModel, Field
-from fastapi import FastAPI, HTTPException, Header
 import re
+from typing import Optional
+from urllib.parse import urlparse
+
+import joblib
+import numpy as np
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.templating import Jinja2Templates
-from fastapi import Request
+from pydantic import BaseModel, Field
 from web3 import Web3
-from web3.exceptions import ContractLogicError
-from dotenv import load_dotenv
-
-import joblib
-import numpy as np
-import time
 
 # Ensure we can import src modules
-import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.live_satellite import fetch_live_sentinel2_bands
@@ -34,17 +33,21 @@ if not os.path.exists(_MODEL_PATH_SUND):
 
 _MODEL_PATH_AND = os.path.join(os.path.dirname(__file__), '..', 'model_andaman.pkl')
 
-try:
-    _RF_MODEL_SUND = joblib.load(_MODEL_PATH_SUND)
-    print(f"[MODEL]  Loaded Sundarbans model from {_MODEL_PATH_SUND}")
-except Exception:
-    _RF_MODEL_SUND = None
+def _load_model(path: str, label: str):
+    """Load a regional model, or return None if it cannot be loaded."""
+    try:
+        model = joblib.load(path)
+        # Trained with n_jobs=-1; for single-row predictions the thread pool
+        # costs far more than walking the trees serially.
+        model.n_jobs = 1
+    except Exception as e:
+        print(f"[MODEL]  Could not load {label} model from {path}: {e}")
+        return None
+    print(f"[MODEL]  Loaded {label} model from {path}")
+    return model
 
-try:
-    _RF_MODEL_AND = joblib.load(_MODEL_PATH_AND)
-    print(f"[MODEL]  Loaded Andaman model from {_MODEL_PATH_AND}")
-except Exception:
-    _RF_MODEL_AND = None
+_RF_MODEL_SUND = _load_model(_MODEL_PATH_SUND, "Sundarbans")
+_RF_MODEL_AND = _load_model(_MODEL_PATH_AND, "Andaman")
 
 def predict_carbon_density(ndvi: float, lat: float, lon: float, region: str = "sundarbans") -> float:
     """Predict carbon density (tC/ha) using region-specific trained model."""
@@ -121,7 +124,6 @@ except Exception as e:
 print("="*60)
 print(f"Blue Carbon MRV API Started")
 print(f"Network    : {ACTIVE_NETWORK} (Chain ID: {CHAIN_ID})")
-from urllib.parse import urlparse
 try:
     parsed_url = urlparse(RPC_URL)
     masked_rpc = f"{parsed_url.scheme}://{parsed_url.netloc}/...[MASKED]"
@@ -133,7 +135,6 @@ print(f"Registry   : {REGISTRY_ADDRESS}")
 print(f"Token      : {TOKEN_ADDRESS}")
 print("="*60)
 
-import time
 MOCK_REGISTRY = []
 pending_validations = {}
 
@@ -182,6 +183,19 @@ class RetireRequest(BaseModel):
     amount: float
     reason: str
     user_private_key: Optional[str] = None
+
+# ── Chain helpers ─────────────────────────────────────────────────────────────
+def _send_transaction(contract_call, account, private_key):
+    """Build, sign and broadcast a contract call. Returns the transaction hash."""
+    tx = contract_call.build_transaction({
+        'from': account.address,
+        # 'pending' covers sequential calls, but not fully concurrent ones: two
+        # requests firing at the exact same moment could still collide.
+        'nonce': w3.eth.get_transaction_count(account.address, 'pending'),
+        'gasPrice': int(w3.eth.gas_price * 1.5)
+    })
+    signed = w3.eth.account.sign_transaction(tx, private_key=private_key)
+    return w3.eth.send_raw_transaction(signed.raw_transaction)
 
 # ── API Endpoints ─────────────────────────────────────────────────────────────
 
@@ -396,20 +410,15 @@ def approve_site(site_id: str, authorization: Optional[str] = Header(None)):
     try:
         # Register site if needed
         try:
-            reg_tx = registry_contract.functions.registerProject(
-                site_id,
-                str(val["lat"]),
-                str(val["lon"]),
-                int(val["area_hectares"])
-            ).build_transaction({
-                'from': oracle_account.address,
-                # NOTE: Using 'pending' solves sequential race condition here, but not fully concurrent ones.
-                # E.g. two /api/approve calls firing at the exact same moment could still collide.
-                'nonce': w3.eth.get_transaction_count(oracle_account.address, 'pending'),
-                'gasPrice': int(w3.eth.gas_price * 1.5)
-            })
-            signed_reg = w3.eth.account.sign_transaction(reg_tx, private_key=ORACLE_PRIVATE_KEY)
-            reg_tx_hash = w3.eth.send_raw_transaction(signed_reg.raw_transaction)
+            reg_tx_hash = _send_transaction(
+                registry_contract.functions.registerProject(
+                    site_id,
+                    str(val["lat"]),
+                    str(val["lon"]),
+                    int(val["area_hectares"])
+                ),
+                oracle_account, ORACLE_PRIVATE_KEY
+            )
             w3.eth.wait_for_transaction_receipt(reg_tx_hash, timeout=300)
             register_tx_hash_hex = reg_tx_hash.hex()
         except Exception as reg_err:
@@ -429,19 +438,15 @@ def approve_site(site_id: str, authorization: Optional[str] = Header(None)):
         data_hash_bytes = bytes.fromhex(hash_hex)
 
         # Issue credits
-        mint_tx = registry_contract.functions.verifyAndIssueCredits(
-            site_id,
-            int(val["carbon_tons"]),
-            data_hash_bytes
-        ).build_transaction({
-            'from': oracle_account.address,
-            # NOTE: Using 'pending' solves sequential race condition here, but not fully concurrent ones.
-            'nonce': w3.eth.get_transaction_count(oracle_account.address, 'pending'),
-            'gasPrice': int(w3.eth.gas_price * 1.5)
-        })
-        signed_mint = w3.eth.account.sign_transaction(mint_tx, private_key=ORACLE_PRIVATE_KEY)
-        tx_hash = w3.eth.send_raw_transaction(signed_mint.raw_transaction)
-        receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=300)
+        tx_hash = _send_transaction(
+            registry_contract.functions.verifyAndIssueCredits(
+                site_id,
+                int(val["carbon_tons"]),
+                data_hash_bytes
+            ),
+            oracle_account, ORACLE_PRIVATE_KEY
+        )
+        w3.eth.wait_for_transaction_receipt(tx_hash, timeout=300)
         tx_hash_hex = tx_hash.hex()
         
         val["status"] = "approved"
@@ -505,18 +510,14 @@ def verify_and_mint(req: VerifyRequest, x_api_key: str = Header(None)):
     
     if registry_contract:
         try:
-            tx = registry_contract.functions.verifyAndIssueCredits(
-                req.site_id,
-                carbon_tons,
-                ipfs_hash
-            ).build_transaction({
-                'from': oracle_account.address,
-                'nonce': w3.eth.get_transaction_count(oracle_account.address, 'pending'),
-                'gasPrice': int(w3.eth.gas_price * 1.5)
-            })
-            
-            signed_tx = w3.eth.account.sign_transaction(tx, private_key=ORACLE_PRIVATE_KEY)
-            tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+            tx_hash = _send_transaction(
+                registry_contract.functions.verifyAndIssueCredits(
+                    req.site_id,
+                    carbon_tons,
+                    ipfs_hash
+                ),
+                oracle_account, ORACLE_PRIVATE_KEY
+            )
             receipt = w3.eth.wait_for_transaction_receipt(tx_hash)
             
             return {
@@ -590,13 +591,14 @@ def get_registry_projects():
     projects.extend(MOCK_REGISTRY)
     return {"projects": projects}
 
+def _render_verify(request: Request, **context):
+    context["network_name"] = ACTIVE_NETWORK
+    return templates.TemplateResponse(request=request, name="verify.html", context=context)
+
 @app.get("/verify/{project_id}")
 async def verify_page(request: Request, project_id: str):
     if not registry_contract:
-        return templates.TemplateResponse(request=request, name="verify.html", context={
-            "error": "Registry contract not initialized (mock mode).",
-            "network_name": ACTIVE_NETWORK
-        })
+        return _render_verify(request, error="Registry contract not initialized (mock mode).")
     
     try:
         project = registry_contract.functions.getProject(project_id).call()
@@ -606,23 +608,12 @@ async def verify_page(request: Request, project_id: str):
         print("="*40)
         
         if not project[0]:
-            return templates.TemplateResponse(request=request, name="verify.html", context={
-                "error": "Project Not Found",
-                "network_name": ACTIVE_NETWORK
-            })
+            return _render_verify(request, error="Project Not Found")
             
-        return templates.TemplateResponse(request=request, name="verify.html", context={
-            "project_id": project_id,
-            "raw_data": project,
-            "error": None,
-            "network_name": ACTIVE_NETWORK
-        })
+        return _render_verify(request, project_id=project_id, raw_data=project, error=None)
     except Exception as e:
         print(f"Error in verify_page: {e}")
-        return templates.TemplateResponse(request=request, name="verify.html", context={
-            "error": "Project Not Found",
-            "network_name": ACTIVE_NETWORK
-        })
+        return _render_verify(request, error="Project Not Found")
 
 @app.post("/api/retire")
 def retire_credits(req: RetireRequest):
@@ -638,31 +629,18 @@ def retire_credits(req: RetireRequest):
     
     try:
         # Step 1: Approve the registry to spend BCO2
-        approve_tx = token_contract.functions.approve(
-            REGISTRY_ADDRESS,
-            amount_wei
-        ).build_transaction({
-            'from': user_account.address,
-            'nonce': w3.eth.get_transaction_count(user_account.address, 'pending'),
-            'gasPrice': int(w3.eth.gas_price * 1.5)
-        })
-        signed_approve = w3.eth.account.sign_transaction(approve_tx, private_key=pk)
-        w3.eth.send_raw_transaction(signed_approve.raw_transaction)
-        # Wait slightly or just use the next nonce, wait for receipt is safer
-        w3.eth.wait_for_transaction_receipt(signed_approve.hash, timeout=300)
+        approve_tx_hash = _send_transaction(
+            token_contract.functions.approve(REGISTRY_ADDRESS, amount_wei),
+            user_account, pk
+        )
+        w3.eth.wait_for_transaction_receipt(approve_tx_hash, timeout=300)
         
         # Step 2: Retire
-        retire_tx = registry_contract.functions.retireCredits(
-            amount_wei,
-            req.reason
-        ).build_transaction({
-            'from': user_account.address,
-            'nonce': w3.eth.get_transaction_count(user_account.address, 'pending'),
-            'gasPrice': int(w3.eth.gas_price * 1.5)
-        })
-        signed_retire = w3.eth.account.sign_transaction(retire_tx, private_key=pk)
-        tx_hash = w3.eth.send_raw_transaction(signed_retire.raw_transaction)
-        receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=300)
+        tx_hash = _send_transaction(
+            registry_contract.functions.retireCredits(amount_wei, req.reason),
+            user_account, pk
+        )
+        w3.eth.wait_for_transaction_receipt(tx_hash, timeout=300)
         
         return {
             "status": "success",

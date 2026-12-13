@@ -20,7 +20,6 @@ Usage:
 """
 
 import os
-import sys
 
 import numpy as np
 import pandas as pd
@@ -32,6 +31,24 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR   = os.path.join(BASE_DIR, "..")
+
+def _fit_and_evaluate(X, y):
+    """Train on an 80/20 split, print test metrics, and return the model."""
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=42)
+    
+    model = RandomForestRegressor(
+        n_estimators=300, max_depth=None, min_samples_split=2,
+        min_samples_leaf=1, n_jobs=-1, random_state=42
+    )
+    model.fit(X_train, y_train)
+    
+    y_pred = model.predict(X_test)
+    r2   = r2_score(y_test, y_pred)
+    mae  = mean_absolute_error(y_test, y_pred)
+    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+    
+    print(f"[EVAL]  R² Score: {r2:.4f} | MAE: {mae:.4f} tC/ha | RMSE: {rmse:.4f} tC/ha")
+    return model
 
 def train_sundarbans():
     print("\n" + "=" * 60)
@@ -49,20 +66,7 @@ def train_sundarbans():
     X = df[["NDVI", "lat", "lon"]].values
     y = df["carbon_tC_ha"].values
     
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=42)
-    
-    model = RandomForestRegressor(
-        n_estimators=300, max_depth=None, min_samples_split=2,
-        min_samples_leaf=1, n_jobs=-1, random_state=42
-    )
-    model.fit(X_train, y_train)
-    
-    y_pred = model.predict(X_test)
-    r2   = r2_score(y_test, y_pred)
-    mae  = mean_absolute_error(y_test, y_pred)
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    
-    print(f"[EVAL]  R² Score: {r2:.4f} | MAE: {mae:.4f} tC/ha | RMSE: {rmse:.4f} tC/ha")
+    model = _fit_and_evaluate(X, y)
     
     # Save both model.pkl and model_sundarbans.pkl
     p1 = os.path.join(ROOT_DIR, "model.pkl")
@@ -110,20 +114,7 @@ def train_andaman():
     X = df_and[["NDVI", lat_col, lon_col]].values
     y = df_and["carbon_tC_ha"].values
     
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=42)
-    
-    model = RandomForestRegressor(
-        n_estimators=300, max_depth=None, min_samples_split=2,
-        min_samples_leaf=1, n_jobs=-1, random_state=42
-    )
-    model.fit(X_train, y_train)
-    
-    y_pred = model.predict(X_test)
-    r2   = r2_score(y_test, y_pred)
-    mae  = mean_absolute_error(y_test, y_pred)
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    
-    print(f"[EVAL]  R² Score: {r2:.4f} | MAE: {mae:.4f} tC/ha | RMSE: {rmse:.4f} tC/ha")
+    model = _fit_and_evaluate(X, y)
     
     p_andaman = os.path.join(ROOT_DIR, "model_andaman.pkl")
     joblib.dump(model, p_andaman)
