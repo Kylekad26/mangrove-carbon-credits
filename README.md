@@ -11,6 +11,36 @@ The web interface calls itself **BlueChain MRV**.
 > mangrove boundaries are rough rectangles, and the security is demo-grade. See
 > [Limitations](#limitations-and-known-issues) before relying on any number or deploying it.
 
+## Screenshots
+
+### Home
+
+![Home page with registry totals](docs/images/home.jpg)
+
+### Sign in
+
+![Sign-in form](docs/images/sign_in.jpg)
+
+### Estimate a site
+
+![Map with mangrove zones and the estimate form](docs/images/estimate.jpg)
+
+### Estimate result
+
+![Carbon credits, grade and score breakdown](docs/images/estimate_result.jpg)
+
+### Public registry
+
+![Verified sites in the registry](docs/images/registry.jpg)
+
+### Verify a site
+
+![On-chain record of one site](docs/images/verify.jpg)
+
+### Regulator review
+
+![Estimates waiting for approval and the retire form](docs/images/review.jpg)
+
 ## How it works
 
 1. A company user picks a site on the map and submits its ID, coordinates and area.
