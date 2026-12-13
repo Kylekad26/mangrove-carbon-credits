@@ -28,7 +28,7 @@ The web interface calls itself **BlueChain MRV**.
 You need [Node.js](https://nodejs.org) 22 and an internet connection.
 
 ```bash
-git clone https://github.com/Kylekad26/mangrove-carbon-credits.git
+git clone https://github.com/harshkadlak/mangrove-carbon-credits.git
 ```
 ```bash
 cd mangrove-carbon-credits/app
